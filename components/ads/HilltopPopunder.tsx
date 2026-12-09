@@ -1,10 +1,10 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { useEffect } from 'react';
 import {
   HILLTOP_POPUNDER_SRC,
   canInjectPopunderScript,
-  injectHilltopScript,
+  injectHilltopScriptOnce,
   markPopunderScriptInjected,
   trackPopunderClick,
 } from '@/lib/ads';
@@ -14,21 +14,27 @@ import { useUserStore } from '@/store/useUserStore';
 
 /**
  * Site-wide Hilltop popunder:
- * 1) Injects the popunder script once per tab session.
+ * 1) Injects the popunder script once per tab session into document.body.
  * 2) On first guest click outside home/admin, opens the direct URL (2h cooldown).
  */
 export function HilltopPopunder() {
   const mode = useAdMode();
   const user = useUserStore((s) => s.user);
+  const authLoading = useUserStore((s) => s.isLoading);
   const { visible } = useAdPlacementVisible('home_smartlink');
-  const mountRef = useRef<HTMLDivElement>(null);
-  const enabled = visible && !user && mode === 'live';
+
+  const isGuest = authLoading ? true : !user;
+  const enabled = visible && isGuest && mode === 'live';
 
   useEffect(() => {
-    if (!enabled || !HILLTOP_POPUNDER_SRC || !mountRef.current) return;
+    if (!enabled || !HILLTOP_POPUNDER_SRC) return;
     if (!canInjectPopunderScript()) return;
-    injectHilltopScript(mountRef.current, HILLTOP_POPUNDER_SRC);
-    markPopunderScriptInjected();
+    if (injectHilltopScriptOnce(HILLTOP_POPUNDER_SRC)) {
+      markPopunderScriptInjected();
+    } else {
+      // Already in DOM from a prior mount — still mark session.
+      markPopunderScriptInjected();
+    }
   }, [enabled]);
 
   useEffect(() => {
@@ -44,14 +50,5 @@ export function HilltopPopunder() {
     return () => document.removeEventListener('click', onClick, true);
   }, [enabled]);
 
-  if (!enabled || !HILLTOP_POPUNDER_SRC) return null;
-
-  return (
-    <div
-      ref={mountRef}
-      className="sr-only"
-      aria-hidden
-      data-hilltop="popunder"
-    />
-  );
+  return null;
 }

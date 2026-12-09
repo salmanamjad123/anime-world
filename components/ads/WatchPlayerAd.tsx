@@ -9,12 +9,11 @@ import { HilltopBanner } from './HilltopBanner';
 /** Banner under the video player. */
 export function WatchPlayerAd() {
   const mode = useAdMode();
-  const { visible: adsVisible, isLoading: adsSettingsLoading } =
-    useAdPlacementVisible('watch_player');
+  const { visible: adsVisible } = useAdPlacementVisible('watch_player');
   const [visible, setVisible] = useState(true);
 
-  if (!visible || mode === 'loading') return null;
-  if (!adsSettingsLoading && !adsVisible) return null;
+  if (!visible) return null;
+  if (!adsVisible) return null;
 
   const closeButton = (
     <button

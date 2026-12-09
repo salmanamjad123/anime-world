@@ -3,13 +3,22 @@
 import { useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { HILLTOP_BANNER_SRC, injectHilltopScript } from '@/lib/ads';
+import {
+  HILLTOP_BANNER_SRC,
+  HILLTOP_MULTITAG_SRC,
+  injectHilltopScript,
+} from '@/lib/ads';
 import { useAdMode } from '@/hooks/useAdMode';
 import { useAdPlacementVisible } from '@/hooks/useAdsSettings';
 import type { AdPlacementId } from '@/lib/ads-placements';
 
 const WIDTH = 300;
 const HEIGHT = 250;
+
+/** Dedicated banner zone (myvillage banner). Fallback to Multitag only if banner unset. */
+function bannerScriptSrc() {
+  return HILLTOP_BANNER_SRC || HILLTOP_MULTITAG_SRC;
+}
 
 export function HilltopBanner({
   placement,
@@ -25,31 +34,32 @@ export function HilltopBanner({
   className?: string;
 }) {
   const mode = useAdMode();
-  const { visible: adsVisible, isLoading: adsSettingsLoading } =
-    useAdPlacementVisible(placement);
+  const { visible: adsVisible } = useAdPlacementVisible(placement);
   const mountRef = useRef<HTMLDivElement>(null);
   const [hidden, setHidden] = useState(false);
-  const canFill = mode === 'live' && Boolean(HILLTOP_BANNER_SRC);
-  const devPreview = mode !== 'live';
+  const src = bannerScriptSrc();
+  const canFill = mode === 'live' && Boolean(src);
+  const devPreview = mode === 'local';
 
   useEffect(() => {
-    if (!canFill || !mountRef.current || hidden) return;
+    if (!canFill || !adsVisible || !mountRef.current || hidden) return;
     const el = mountRef.current;
-    el.innerHTML = '';
-    injectHilltopScript(el, HILLTOP_BANNER_SRC);
-    return () => {
-      el.innerHTML = '';
-    };
-  }, [canFill, hidden]);
+    // Inject once per slot — never clear (cleanup was wiping creatives on remount).
+    if (el.dataset.hilltopInjected === '1') return;
+    el.dataset.hilltopInjected = '1';
+    injectHilltopScript(el, src);
+  }, [canFill, adsVisible, hidden, src]);
 
   if (hidden) return null;
-  if (!devPreview && !adsSettingsLoading && !adsVisible) return null;
+  if (!devPreview && !adsVisible) return null;
 
   const slot = canFill ? (
     <div
       ref={mountRef}
       className="max-w-full overflow-hidden rounded-md bg-gray-800/40"
       style={{ width: WIDTH, minHeight: HEIGHT }}
+      data-hilltop="banner"
+      data-placement={placement}
     />
   ) : (
     <div
@@ -60,9 +70,7 @@ export function HilltopBanner({
         Ad {WIDTH}×{HEIGHT}
       </span>
       <span className="mt-1 text-xs text-gray-500">
-        {mode === 'loading'
-          ? 'Loading…'
-          : 'Add HilltopAds banner env to fill this unit'}
+        Add HilltopAds MultiTag/banner env to fill this unit
       </span>
     </div>
   );

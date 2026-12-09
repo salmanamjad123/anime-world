@@ -180,8 +180,9 @@ export default function RootLayout({
         />
         <QueryProvider>
           <ThemeProvider>
+            {/* MultiTag first — inject before auth so guests get impressions on first paint */}
+            <HilltopMultitag />
             <AuthProvider>
-              <HilltopMultitag />
               <HilltopPopunder />
               <Suspense fallback={null}>
                 <NavigationProgress />

@@ -70,6 +70,8 @@ export function isAdLocalHost() {
   return host === 'localhost' || host === '127.0.0.1';
 }
 
+const injectedSrcs = new Set<string>();
+
 /**
  * Inject a HilltopAds loader script into `parent`.
  * Mirrors their snippet: script.settings + async + referrerPolicy.
@@ -86,8 +88,35 @@ export function injectHilltopScript(
   s.src = src;
   s.async = true;
   s.referrerPolicy = 'no-referrer-when-downgrade';
+  s.dataset.hilltopSrc = src;
   parent.appendChild(s);
   return s;
+}
+
+/**
+ * Inject a Hilltop script once per page into document.body.
+ * Survives React Strict Mode remounts (does not remove the script).
+ */
+export function injectHilltopScriptOnce(
+  src: string,
+  settings: Record<string, unknown> = {}
+): boolean {
+  if (typeof document === 'undefined' || !src) return false;
+  if (injectedSrcs.has(src)) return false;
+  if (document.querySelector(`script[data-hilltop-src="${cssAttrEscape(src)}"]`)) {
+    injectedSrcs.add(src);
+    return false;
+  }
+  injectedSrcs.add(src);
+  injectHilltopScript(document.body, src, settings);
+  return true;
+}
+
+function cssAttrEscape(value: string): string {
+  if (typeof CSS !== 'undefined' && typeof CSS.escape === 'function') {
+    return CSS.escape(value);
+  }
+  return value.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
 }
 
 /** Opens the popunder URL in a new tab. No-op if unset. */

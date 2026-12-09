@@ -41,10 +41,17 @@ NEXT_PUBLIC_HILLTOP_POPUNDER_URL=
 
 ---
 
-## 4. Checklist
+## 4. First-load behavior
+
+- MultiTag injects on first paint for guests (does not wait for Firebase auth or `/api/site-settings/ads`).
+- Banner slots use `HILLTOP_BANNER_SRC`, falling back to `HILLTOP_MULTITAG_SRC`.
+- Logged-in hide still applies once auth resolves.
+
+## 5. Checklist
 
 - [x] Verify website in HilltopAds
 - [x] Create Banner / MultiTag / Popunder zones
 - [x] Wire env + components (remove Adsterra)
+- [x] First-load MultiTag / banner (no auth wait)
 - [ ] Deploy and set the same env on Vercel production
 - [ ] Confirm scripts load on production

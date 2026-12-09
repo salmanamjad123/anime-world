@@ -9,7 +9,6 @@ import {
   type AdPolicySettings,
 } from '@/lib/ads-placements';
 import { useUserStore } from '@/store/useUserStore';
-import { useAdMode } from '@/hooks/useAdMode';
 
 export const ADS_SETTINGS_QUERY_KEY = ['site-settings', 'ads'] as const;
 
@@ -44,49 +43,53 @@ export function useAdsSettings() {
   const query = useQuery({
     queryKey: ADS_SETTINGS_QUERY_KEY,
     queryFn: fetchAdsSettings,
-    staleTime: 10_000,
-    refetchOnMount: 'always',
+    // Show ads on first paint; refresh policy in background.
+    initialData: DEFAULT_SETTINGS,
+    staleTime: 60_000,
+    refetchOnMount: true,
+    refetchOnWindowFocus: false,
   });
 
   const settings = query.data ?? DEFAULT_SETTINGS;
 
   return {
     settings,
-    isLoading: query.isLoading,
+    isLoading: false,
+    isFetching: query.isFetching,
   };
 }
 
+/**
+ * Placement visibility for first-load impressions.
+ * Guests see ads immediately (defaults). Do not block on auth/settings fetch.
+ * Hide only when we know the user is logged in and policy says so.
+ */
 export function useAdPlacementVisible(placement: AdPlacementId) {
-  const { settings, isLoading } = useAdsSettings();
+  const { settings } = useAdsSettings();
   const user = useUserStore((s) => s.user);
   const authLoading = useUserStore((s) => s.isLoading);
-  const pending = isLoading || authLoading;
 
   const visible = useMemo(() => {
-    if (pending) return false;
+    // Still resolving auth → treat as guest (majority of traffic).
+    const isLoggedIn = authLoading ? false : Boolean(user);
     return isPlacementVisible(settings, placement, {
-      isLoggedIn: Boolean(user),
+      isLoggedIn,
       userAdsHidden: user?.adsHidden === true,
     });
-  }, [pending, settings, placement, user]);
+  }, [settings, placement, user, authLoading]);
 
-  return { visible, isLoading: pending };
+  return { visible, isLoading: false };
 }
 
 /**
  * Whether to reserve grid/header space for an ad.
- * Localhost always previews placeholders; production waits for policy and respects toggles.
+ * Localhost always previews placeholders; production respects toggles immediately.
  */
 export function useReserveAdSlot(placement: AdPlacementId, requested: boolean) {
-  const { visible, isLoading: policyLoading } = useAdPlacementVisible(placement);
-  const mode = useAdMode();
-  const devPreview = mode !== 'live';
+  const { visible } = useAdPlacementVisible(placement);
 
-  const reserve = useMemo(() => {
+  return useMemo(() => {
     if (!requested) return false;
-    if (devPreview) return true;
-    return policyLoading || visible;
-  }, [requested, devPreview, policyLoading, visible]);
-
-  return reserve;
+    return visible;
+  }, [requested, visible]);
 }
