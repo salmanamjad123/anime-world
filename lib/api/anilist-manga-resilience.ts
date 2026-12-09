@@ -77,7 +77,7 @@ export async function fetchAnilistMangaListWithFallback(
           throw new Error(`[AniList] Empty manga list for ${cacheKey}`);
         }
         await saveStaleCache(cacheKey, fresh);
-        await indexMangaListResults(media);
+        void indexMangaListResults(media);
         return fresh;
       },
       CACHE_TTL.MANGA_LIST,
@@ -111,7 +111,7 @@ export async function fetchAnilistMangaListWithFallback(
         mangaListHasItems
       );
       if (mangaListHasItems(result)) {
-        await indexMangaListResults(result.data.Page.media);
+        void indexMangaListResults(result.data.Page.media);
         return result;
       }
     } catch (mangadexError) {
@@ -130,7 +130,7 @@ export async function fetchAnilistMangaListWithFallback(
       mangaListHasItems
     );
     const media = result?.data?.Page?.media ?? [];
-    if (media.length) await indexMangaListResults(media);
+    if (media.length) void indexMangaListResults(media);
     return result;
   }
 }

@@ -1,9 +1,10 @@
 /**
  * GET /api/site-settings/ads — public ads policy.
- * Never CDN-cache: admin hide/show must apply on the next home load.
+ * Short CDN cache so every page view does not open a Firestore read.
+ * Admin hide/show applies within about a minute.
  */
 
-import { uncachedJson } from '@/lib/http-cache';
+import { cachedJson, uncachedJson } from '@/lib/http-cache';
 import { getAdminFirestore } from '@/lib/firebase/admin';
 import { defaultAdPlacements } from '@/lib/ads-placements';
 import { readSiteAdsSettings, toPublicAdsSettings } from '@/lib/site-settings-ads';
@@ -23,12 +24,12 @@ function defaultPublicSettings() {
 export async function GET() {
   const db = getAdminFirestore();
   if (!db) {
-    return uncachedJson(defaultPublicSettings(), 200);
+    return cachedJson(defaultPublicSettings(), 60);
   }
 
   try {
     const settings = await readSiteAdsSettings(db);
-    return uncachedJson(toPublicAdsSettings(settings), 200);
+    return cachedJson(toPublicAdsSettings(settings), 60);
   } catch (e) {
     noteFirestoreError(e);
     console.error('[site-settings/ads]', e);

@@ -4,7 +4,7 @@
  */
 
 import { NextRequest } from 'next/server';
-import { cachedJson } from '@/lib/http-cache';
+import { cachedJson, uncachedJson } from '@/lib/http-cache';
 import { getPopularAnime, searchAnime } from '@/lib/api/anilist';
 import { indexAnimeDetailsFromList } from '@/lib/api/anilist-resilience';
 import {
@@ -72,10 +72,14 @@ export async function GET(request: NextRequest) {
     if (!filters.search?.trim()) {
       warmAnimeSlugsInBackground(media);
     }
-    const ttl = filters.search?.trim() ? (media.length ? 120 : 10) : 60;
+    if (filters.search?.trim() && media.length === 0) {
+      return uncachedJson(enriched, 200);
+    }
+    const ttl = filters.search?.trim() ? 120 : 60;
     return cachedJson(enriched, ttl);
   } catch {
     const mediaCount = result?.data?.Page?.media?.length ?? 0;
-    return cachedJson(result, filters.search?.trim() && !mediaCount ? 10 : 60);
+    if (filters.search?.trim() && !mediaCount) return uncachedJson(result, 200);
+    return cachedJson(result, 60);
   }
 }

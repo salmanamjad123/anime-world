@@ -5,7 +5,7 @@
 
 import axios from 'axios';
 import { ANILIST_API_URL } from '@/constants/api';
-import { acquireAnilistSlot } from './anilist-throttle';
+import { acquireAnilistSlot, noteAnilistLimited } from './anilist-throttle';
 
 declare module 'axios' {
   export interface AxiosRequestConfig {
@@ -54,7 +54,10 @@ axiosInstance.interceptors.response.use(
   (response) => response,
   (error) => {
     if (error.response) {
-      // Server responded with error status
+      if (error.response.status === 429) {
+        noteAnilistLimited();
+        return Promise.reject(error);
+      }
       console.error(
         `[API Error] ${error.response.status}: ${error.response.data?.message || error.message}`
       );

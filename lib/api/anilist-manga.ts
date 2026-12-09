@@ -18,9 +18,6 @@ import { getMangaDexBrowseList, searchMangaDexAsList } from './mangadex-fallback
 import { searchJikanManga } from './jikan-manga';
 import type { Manga, MangaSearchResult, MangaSearchFallbackSource } from '@/types';
 
-const RATE_LIMIT_RETRY_MS = 8_000;
-const RATE_LIMIT_MAX_WAIT_MS = 15_000;
-
 const MANGA_FIELDS = `
   id
   idMal
@@ -140,7 +137,7 @@ const MANGA_BY_GENRE_QUERY = `
 async function executeQuery<T>(
   query: string,
   variables: Record<string, unknown> = {},
-  retryCount = 0,
+  _retryCount = 0,
   timeoutMs?: number,
   options?: { retryOn429?: boolean; skipThrottle?: boolean }
 ): Promise<T> {
@@ -152,27 +149,16 @@ async function executeQuery<T>(
         variables,
       },
       {
-        ...(timeoutMs ? { timeout: timeoutMs } : {}),
+        timeout: timeoutMs ?? 8000,
         ...(options?.skipThrottle ? { skipAnilistThrottle: true } : {}),
       }
     );
     return response.data;
   } catch (error: unknown) {
-    const status = (error as { response?: { status?: number; headers?: { 'retry-after'?: string } } })
-      ?.response?.status;
-    if (status === 429 && options?.retryOn429 !== false && retryCount < 1) {
-      const retryAfter = (error as { response?: { headers?: { 'retry-after'?: string } } })
-        ?.response?.headers?.['retry-after'];
-      const parsed = retryAfter ? parseInt(retryAfter, 10) * 1000 : RATE_LIMIT_RETRY_MS;
-      const waitMs = Math.min(
-        Number.isNaN(parsed) ? RATE_LIMIT_RETRY_MS : parsed,
-        RATE_LIMIT_MAX_WAIT_MS
-      );
-      console.warn(`[AniList Manga] 429 rate limit - brief wait ${waitMs / 1000}s then retry`);
-      await new Promise((r) => setTimeout(r, waitMs));
-      return executeQuery<T>(query, variables, retryCount + 1, timeoutMs, options);
+    const status = (error as { response?: { status?: number } })?.response?.status;
+    if (status !== 429 && (error as { name?: string })?.name !== 'AnilistLimitError') {
+      console.error('[AniList Manga API Error]', (error as Error)?.message ?? error);
     }
-    console.error('[AniList Manga API Error]', error);
     throw error;
   }
 }

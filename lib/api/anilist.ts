@@ -4,6 +4,7 @@
  */
 
 import { axiosInstance } from './axios';
+import { isAnilistPaused } from './anilist-throttle';
 import { ANILIST_API_URL } from '@/constants/api';
 import { CACHE_TTL, getCached, getCachedWhen } from '@/lib/cache';
 import {
@@ -26,8 +27,6 @@ import type {
   AnimeFilters,
 } from '@/types';
 
-const RATE_LIMIT_RETRY_MS = 8_000; // cap wait on 429 before retry
-const RATE_LIMIT_MAX_WAIT_MS = 15_000;
 
 /**
  * GraphQL Queries
@@ -196,12 +195,13 @@ const ANIME_BY_ID_QUERY = `
 `;
 
 /**
- * Execute GraphQL query. On 429, fail fast to stale/Jikan/HiAnime fallbacks (no long blocking wait).
+ * Execute GraphQL query. On 429, fail immediately so callers serve cache.
+ * Never sleep inside the request — that holds a function open and makes the limit worse.
  */
 async function executeQuery<T>(
   query: string,
   variables: Record<string, any> = {},
-  retryCount = 0,
+  _retryCount = 0,
   timeoutMs?: number,
   options?: { retryOn429?: boolean; skipThrottle?: boolean }
 ): Promise<T> {
@@ -213,26 +213,16 @@ async function executeQuery<T>(
         variables,
       },
       {
-        ...(timeoutMs ? { timeout: timeoutMs } : {}),
+        timeout: timeoutMs ?? 8000,
         ...(options?.skipThrottle ? { skipAnilistThrottle: true } : {}),
       }
     );
     return response.data;
   } catch (error: unknown) {
-    const status = (error as { response?: { status?: number; headers?: { 'retry-after'?: string } } })?.response?.status;
-    if (status === 429) {
-      if (options?.retryOn429 !== false && retryCount < 1) {
-        const retryAfter =
-          (error as { response?: { headers?: { 'retry-after'?: string } } })?.response?.headers?.['retry-after'];
-        const parsed = retryAfter ? parseInt(retryAfter, 10) * 1000 : RATE_LIMIT_RETRY_MS;
-        const waitMs = Math.min(Number.isNaN(parsed) ? RATE_LIMIT_RETRY_MS : parsed, RATE_LIMIT_MAX_WAIT_MS);
-        console.warn(`[AniList] 429 rate limit - brief wait ${waitMs / 1000}s then retry`);
-        await new Promise((r) => setTimeout(r, waitMs));
-        return executeQuery<T>(query, variables, retryCount + 1, timeoutMs, options);
-      }
-      console.warn('[AniList] 429 rate limit - failing over to cached/fallback sources');
+    const status = (error as { response?: { status?: number } })?.response?.status;
+    if (status !== 429 && (error as { name?: string })?.name !== 'AnilistLimitError') {
+      console.error('[AniList API Error]', (error as Error)?.message ?? error);
     }
-    console.error('[AniList API Error]', error);
     throw error;
   }
 }
@@ -464,6 +454,17 @@ export async function searchAnime(
   const cacheKey = `anilist:search:v2:${textQuery.toLowerCase()}:${page}:${perPage}:${String(
     filters.sort || 'SEARCH_MATCH'
   )}:${(filters.genres || []).join(',')}:${filters.year || ''}:${filters.season || ''}:${filters.format || ''}:${filters.status || ''}`;
+
+  // A 429 pause must not turn into a cached empty list. Serve HiAnime/Jikan immediately.
+  if (isAnilistPaused()) {
+    return getCachedWhen(
+      `outage:${cacheKey}`,
+      () => searchAnimeOutageFallback(filters, page, perPage),
+      CACHE_TTL.ANIME_SEARCH,
+      (data) => searchMediaCount(data) > 0,
+      SEARCH_EMPTY_TTL_MS
+    );
+  }
 
   if (hasExtraFilters) {
     return getCachedWhen(

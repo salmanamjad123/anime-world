@@ -1,8 +1,9 @@
 /**
- * GET /api/site-settings/general — public site flags (uncached).
+ * GET /api/site-settings/general — public site flags.
+ * Short CDN cache so every page view does not open a Firestore read.
  */
 
-import { uncachedJson } from '@/lib/http-cache';
+import { cachedJson, uncachedJson } from '@/lib/http-cache';
 import { getAdminFirestore } from '@/lib/firebase/admin';
 import {
   readSiteGeneralSettings,
@@ -17,12 +18,12 @@ function defaults() {
 export async function GET() {
   const db = getAdminFirestore();
   if (!db) {
-    return uncachedJson(defaults(), 200);
+    return cachedJson(defaults(), 60);
   }
 
   try {
     const settings = await readSiteGeneralSettings(db);
-    return uncachedJson(toPublicGeneralSettings(settings), 200);
+    return cachedJson(toPublicGeneralSettings(settings), 60);
   } catch (e) {
     noteFirestoreError(e);
     console.error('[site-settings/general]', e);

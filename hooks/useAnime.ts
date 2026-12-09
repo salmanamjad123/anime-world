@@ -172,7 +172,8 @@ export function useAnimeById(id: string | null) {
 export function useSearchAnime(filters: AnimeFilters, page = 1, perPage = 20) {
   const searchParams = new URLSearchParams();
 
-  if (filters.search) searchParams.set('search', filters.search);
+  if (filters.search) searchParams.set('search', filters.search.toLowerCase());
+  searchParams.set('rev', '2');
   if (filters.genres?.length) searchParams.set('genres', filters.genres.join(','));
   if (filters.year) searchParams.set('year', filters.year.toString());
   if (filters.season) searchParams.set('season', filters.season);

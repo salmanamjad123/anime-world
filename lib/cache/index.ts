@@ -8,38 +8,12 @@ import memoryCache, {
   getCachedWhen as getCachedWhenMemory,
   CACHE_TTL,
 } from './memory-cache';
+import { getSharedRedis, noteRedisError } from './redis-client';
 
 export { CACHE_TTL };
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-let redisClient: any = null;
-let redisFailed = false;
-
-function getRedisClient(): typeof redisClient {
-  const url = process.env.REDIS_URL;
-  if (!url || redisFailed) return null;
-
-  if (!redisClient) {
-    try {
-      const Redis = require('ioredis').default;
-      redisClient = new Redis(url, {
-        maxRetriesPerRequest: 1,
-        connectTimeout: 1500,
-        commandTimeout: 1500,
-        retryStrategy(times: number) {
-          if (times > 1) return null;
-          return 200;
-        },
-      });
-      redisClient.on('error', () => {
-        redisFailed = true;
-      });
-    } catch {
-      redisFailed = true;
-      return null;
-    }
-  }
-  return redisClient;
+function getRedisClient() {
+  return getSharedRedis();
 }
 
 /** Write cache without fetching. Skips if a value is already present. */
@@ -57,7 +31,7 @@ export async function setCachedIfAbsent<T>(
       if (exists) return;
       await redis.setex(key, Math.floor(ttl / 1000), JSON.stringify(data));
     } catch (err) {
-      console.warn('[Redis] Cache write failed:', (err as Error).message);
+      noteRedisError(err);
     }
   }
 
@@ -81,7 +55,7 @@ export async function getCached<T>(
         return JSON.parse(cached) as T;
       }
     } catch (err) {
-      console.warn('[Redis] Cache read failed, falling back to memory:', (err as Error).message);
+      noteRedisError(err);
     }
   }
 
@@ -92,7 +66,7 @@ export async function getCached<T>(
       const ttlSeconds = Math.floor(ttl / 1000);
       await redis.setex(key, ttlSeconds, JSON.stringify(data));
     } catch (err) {
-      console.warn('[Redis] Cache write failed:', (err as Error).message);
+      noteRedisError(err);
     }
   }
 
@@ -120,7 +94,7 @@ export async function getCachedWhen<T>(
         redis.del(key).catch(() => {});
       }
     } catch (err) {
-      console.warn('[Redis] Cache read failed, falling back to memory:', (err as Error).message);
+      noteRedisError(err);
     }
   }
 
@@ -133,7 +107,7 @@ export async function getCachedWhen<T>(
         await redis.setex(key, Math.floor(useTtl / 1000), JSON.stringify(data));
       }
     } catch (err) {
-      console.warn('[Redis] Cache write failed:', (err as Error).message);
+      noteRedisError(err);
     }
   }
 

@@ -11,7 +11,7 @@ export type SiteGeneralPublic = {
 const DEFAULTS: SiteGeneralPublic = { showMirrorLink: false };
 
 async function fetchGeneral(): Promise<SiteGeneralPublic> {
-  const res = await fetch('/api/site-settings/general', { cache: 'no-store' });
+  const res = await fetch('/api/site-settings/general');
   const data = await res.json().catch(() => ({}));
   if (!res.ok) return DEFAULTS;
   return {
@@ -23,8 +23,7 @@ export function useSiteGeneralSettings() {
   const query = useQuery({
     queryKey: SITE_GENERAL_QUERY_KEY,
     queryFn: fetchGeneral,
-    staleTime: 10_000,
-    refetchOnMount: 'always',
+    staleTime: 60_000,
   });
 
   return {

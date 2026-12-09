@@ -25,6 +25,7 @@ import {
   type ChapterListPayload,
 } from '@/lib/firebase/chapter-list-cache-schema';
 import memoryCache from '@/lib/cache/memory-cache';
+import { getSharedRedis, noteRedisError } from '@/lib/cache/redis-client';
 
 export {
   CHAPTER_LIST_SOFT_TTL_MS,
@@ -35,33 +36,8 @@ export {
 
 export type { ChapterListPayload };
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-let redisClient: any = null;
-let redisFailed = false;
-
-function getRedisClient(): typeof redisClient {
-  const url = process.env.REDIS_URL;
-  if (!url || redisFailed) return null;
-
-  if (!redisClient) {
-    try {
-      const Redis = require('ioredis').default;
-      redisClient = new Redis(url, {
-        maxRetriesPerRequest: 2,
-        retryStrategy(times: number) {
-          if (times > 2) return null;
-          return Math.min(times * 100, 2000);
-        },
-      });
-      redisClient.on('error', () => {
-        redisFailed = true;
-      });
-    } catch {
-      redisFailed = true;
-      return null;
-    }
-  }
-  return redisClient;
+function getRedisClient() {
+  return getSharedRedis();
 }
 
 function ageMs(cachedAt: string): number {
@@ -132,7 +108,7 @@ async function readRedis(key: string): Promise<ChapterListCacheEnvelope | null> 
     }
     return parsed;
   } catch (err) {
-    console.warn('[ChapterList Cache] Redis read failed:', (err as Error).message);
+    noteRedisError(err);
     return null;
   }
 }
@@ -146,7 +122,7 @@ async function writeRedis(key: string, envelope: ChapterListCacheEnvelope, ttlMs
   try {
     await redis.setex(key, Math.max(1, Math.floor(ttlMs / 1000)), JSON.stringify(envelope));
   } catch (err) {
-    console.warn('[ChapterList Cache] Redis write failed:', (err as Error).message);
+    noteRedisError(err);
   }
 }
 
@@ -296,8 +272,8 @@ export async function tryAcquireChapterListRefreshLock(
     try {
       const ok = await redis.set(lockKey, '1', 'EX', ttlSec, 'NX');
       return ok === 'OK';
-    } catch {
-      // fall through to memory
+    } catch (err) {
+      noteRedisError(err);
     }
   }
 

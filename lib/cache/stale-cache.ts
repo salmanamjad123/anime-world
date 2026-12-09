@@ -4,41 +4,15 @@
  */
 
 import memoryCache from './memory-cache';
+import { getSharedRedis, noteRedisError } from './redis-client';
 
 const STALE_PREFIX = 'stale:';
 /** 7 days — survives AniList multi-day outages */
 export const STALE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const STALE_TTL_SECONDS = 7 * 24 * 60 * 60;
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-let redisClient: any = null;
-let redisFailed = false;
-
-function getRedisClient(): typeof redisClient {
-  const url = process.env.REDIS_URL;
-  if (!url || redisFailed) return null;
-
-  if (!redisClient) {
-    try {
-      const Redis = require('ioredis').default;
-      redisClient = new Redis(url, {
-        maxRetriesPerRequest: 1,
-        connectTimeout: 1500,
-        commandTimeout: 1500,
-        retryStrategy(times: number) {
-          if (times > 1) return null;
-          return 200;
-        },
-      });
-      redisClient.on('error', () => {
-        redisFailed = true;
-      });
-    } catch {
-      redisFailed = true;
-      return null;
-    }
-  }
-  return redisClient;
+function getRedisClient() {
+  return getSharedRedis();
 }
 
 function staleKey(key: string): string {
@@ -56,7 +30,7 @@ export async function saveStaleCache<T>(key: string, data: T): Promise<void> {
   try {
     await redis.setex(sk, STALE_TTL_SECONDS, JSON.stringify(data));
   } catch (err) {
-    console.warn('[Stale Cache] Redis write failed:', (err as Error).message);
+    noteRedisError(err);
   }
 }
 
@@ -77,7 +51,7 @@ export async function getStaleCache<T>(key: string): Promise<T | null> {
     memoryCache.set(sk, parsed, STALE_TTL_MS);
     return parsed;
   } catch (err) {
-    console.warn('[Stale Cache] Redis read failed:', (err as Error).message);
+    noteRedisError(err);
     return null;
   }
 }

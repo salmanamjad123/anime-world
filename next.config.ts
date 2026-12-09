@@ -20,7 +20,9 @@ const nextConfig: NextConfig = {
     ];
     const htmlCdn = "public, s-maxage=60, stale-while-revalidate=300";
     const htmlHeaders = [
+      { key: "Cache-Control", value: htmlCdn },
       { key: "CDN-Cache-Control", value: htmlCdn },
+      { key: "Vercel-CDN-Cache-Control", value: htmlCdn },
       { key: "Cloudflare-CDN-Cache-Control", value: htmlCdn },
     ];
     // Watch shell is anonymous client HTML — Cache-Control public so CF Eligible

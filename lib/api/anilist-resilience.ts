@@ -16,12 +16,14 @@ import { getHiAnimeBrowseList, searchHiAnimeAsList } from './hianime-fallback';
 
 export function isAnilistOutage(error: unknown): boolean {
   const err = error as {
+    name?: string;
     response?: { status?: number };
     request?: unknown;
     code?: string;
     message?: string;
   };
   const status = err.response?.status;
+  if (err.name === 'AnilistLimitError') return true;
   if (status === 403 || status === 429 || status === 502 || status === 503) return true;
   if (err.code === 'ECONNABORTED' || err.code === 'ETIMEDOUT') return true;
   if (typeof err.message === 'string' && /timeout/i.test(err.message)) return true;
@@ -129,7 +131,7 @@ export async function fetchAnilistListWithFallback(
         const fresh = await fetchAnilist();
         await saveStaleCache(cacheKey, fresh);
         const media = fresh?.data?.Page?.media ?? [];
-        if (media.length) await indexAnimeDetailsFromList(media);
+        if (media.length) void indexAnimeDetailsFromList(media);
         return fresh;
       },
       CACHE_TTL.ANIME_LIST

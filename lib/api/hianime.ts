@@ -204,7 +204,11 @@ export async function getHiAnimeServers(episodeId: string): Promise<any> {
     
     return response.data?.data || { sub: [], dub: [], raw: [] };
   } catch (error) {
-    console.error('[HiAnime API] Failed to get servers:', error);
+    const status = (error as { response?: { status?: number } })?.response?.status ?? 0;
+    console.warn(
+      `[HiAnime API] servers failed status=${status} ${(error as Error)?.message ?? ''}`
+    );
+    if (status === 0 || status >= 500) throw error;
     return { sub: [], dub: [], raw: [] };
   }
 }
@@ -327,8 +331,13 @@ export async function getHiAnimeStreamSources(
       outro,
     };
   } catch (error: any) {
-    console.error('[HiAnime API Error] getHiAnimeStreamSources:', error.message);
-    throw new Error(`HiAnime stream failed: ${error.message}`);
+    const status = error?.response?.status ?? error?.status ?? 0;
+    console.warn(`[HiAnime API] stream failed status=${status} ${error?.message ?? ''}`);
+    const wrapped = new Error(`HiAnime stream failed: ${error?.message ?? 'unknown'}`) as Error & {
+      status?: number;
+    };
+    wrapped.status = status;
+    throw wrapped;
   }
 }
 

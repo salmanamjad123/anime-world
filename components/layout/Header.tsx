@@ -170,10 +170,11 @@ export function Header() {
       return Array.isArray(media) ? media : [];
     };
 
+    const query = debouncedQuery.toLowerCase();
     const endpoint =
       activeTab === 'manga'
-        ? `/api/search/manga?search=${encodeURIComponent(debouncedQuery)}&page=1&perPage=15`
-        : `/api/search?search=${encodeURIComponent(debouncedQuery)}&page=1&perPage=15`;
+        ? `/api/search/manga?search=${encodeURIComponent(query)}&page=1&perPage=15`
+        : `/api/search?search=${encodeURIComponent(query)}&page=1&perPage=15&rev=2`;
 
     (async () => {
       try {

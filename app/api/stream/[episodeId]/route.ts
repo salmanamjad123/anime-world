@@ -9,7 +9,6 @@
 import { NextRequest } from 'next/server';
 import { getHiAnimeStreamSources } from '@/lib/api/hianime';
 import { getStreamCached } from '@/lib/api/stream-cache';
-import { retry } from '@/lib/utils/retry';
 import { cachedJson, uncachedJson } from '@/lib/http-cache';
 import { rejectIfRateLimited, streamRateLimiter } from '@/lib/utils/rate-limiter';
 
@@ -65,6 +64,11 @@ export async function GET(
     const serversToTry = server === 'hd-1' ? ['hd-1', 'hd-2'] : [server];
     let lastError: unknown;
 
+    const httpStatus = (error: unknown) => {
+      const err = error as { response?: { status?: number }; status?: number };
+      return err?.response?.status ?? err?.status ?? 0;
+    };
+
     try {
       for (const tryServer of serversToTry) {
         try {
@@ -72,19 +76,7 @@ export async function GET(
             episodeId,
             tryServer,
             category,
-            () =>
-              retry(
-                () => getHiAnimeStreamSources(episodeId, category, tryServer),
-                {
-                  maxAttempts: 1,
-                  delayMs: 0,
-                  shouldRetry: (error: unknown) => {
-                    const err = error as { response?: { status?: number }; status?: number; name?: string };
-                    const status = err?.response?.status ?? err?.status ?? 0;
-                    return status >= 500 || err?.name === 'FetchError';
-                  },
-                }
-              ),
+            () => getHiAnimeStreamSources(episodeId, category, tryServer),
             forceRefresh
           );
 
@@ -98,27 +90,17 @@ export async function GET(
           }
         } catch (err) {
           lastError = err;
+          const status = httpStatus(err);
+          // 5xx or a dead connection means the catalog is down — don't hit it again.
+          if (status === 0 || status >= 500) break;
         }
       }
 
       throw lastError ?? new Error('No streaming sources available');
     } catch (error: any) {
-      console.error('═══════════════════════════════════════════════');
-      console.error('❌ [Stream API] FAILED');
-      console.error('🚫 Episode ID:', episodeId);
-      console.error('⚠️  Error:', error.message);
-      console.error('═══════════════════════════════════════════════');
-      console.error('');
-      console.error('💡 Possible reasons:');
-      console.error('   1. Episode not available on HiAnime');
-      console.error('   2. Episode ID mapping is incorrect');
-      console.error('   3. HiAnime API is experiencing issues');
-      console.error('');
-      console.error('💡 Solutions:');
-      console.error('   1. Try a different server (hd-1, hd-2, megacloud)');
-      console.error('   2. Verify the anime exists on hianime.to');
-      console.error('   3. Check streaming catalog API (HIANIME_API_URL)');
-      console.error('═══════════════════════════════════════════════');
+      console.warn(
+        `[Stream API] failed episode=${episodeId} status=${httpStatus(error)} ${error?.message ?? ''}`
+      );
     }
     
     return uncachedJson(
@@ -134,9 +116,7 @@ export async function GET(
       503
     );
   } catch (error: any) {
-    console.error('═══════════════════════════════════════════════');
-    console.error('[API Error] /api/stream/[episodeId]:', error.message);
-    console.error('═══════════════════════════════════════════════');
+    console.warn(`[Stream API] ${error?.message ?? 'unknown error'}`);
     
     return uncachedJson(
       {

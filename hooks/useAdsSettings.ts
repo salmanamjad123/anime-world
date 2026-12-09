@@ -24,7 +24,7 @@ const DEFAULT_SETTINGS: AdPolicySettings = {
 };
 
 async function fetchAdsSettings(): Promise<AdPolicySettings> {
-  const res = await fetch('/api/site-settings/ads', { cache: 'no-store' });
+  const res = await fetch('/api/site-settings/ads');
   const data = await res.json().catch(() => ({}));
   if (!res.ok) return DEFAULT_SETTINGS;
   return {
@@ -44,8 +44,7 @@ export function useAdsSettings() {
   const query = useQuery({
     queryKey: ADS_SETTINGS_QUERY_KEY,
     queryFn: fetchAdsSettings,
-    staleTime: 10_000,
-    refetchOnMount: 'always',
+    staleTime: 60_000,
   });
 
   const settings = query.data ?? DEFAULT_SETTINGS;
