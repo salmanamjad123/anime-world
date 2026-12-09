@@ -6,16 +6,21 @@
 import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import type { Anime, AnimeSearchResult, AnimeFilters } from '@/types';
 import { CACHE_DURATIONS } from '@/constants/api';
+import { cdnCacheSlot, fetchSearchRefreshingCachedEmpty } from '@/lib/cdn-slot';
 import { getPublicAnimeSegment } from '@/lib/seo/anime-path';
 
 const CLIENT_FETCH_TIMEOUT_MS = 25_000;
 
-async function fetchJsonWithTimeout<T>(url: string, timeoutMs = CLIENT_FETCH_TIMEOUT_MS): Promise<T> {
+async function fetchJsonWithTimeout<T>(
+  url: string,
+  timeoutMs = CLIENT_FETCH_TIMEOUT_MS,
+  init?: RequestInit
+): Promise<T> {
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
 
   try {
-    const response = await fetch(url, { signal: controller.signal });
+    const response = await fetch(url, { ...init, signal: controller.signal });
     if (!response.ok) {
       throw new Error(`Request failed (${response.status})`);
     }
@@ -187,7 +192,13 @@ export function useSearchAnime(filters: AnimeFilters, page = 1, perPage = 20) {
 
   return useQuery<AnimeSearchResult>({
     queryKey: ['search-anime', filters, page, perPage],
-    queryFn: () => fetchJsonWithTimeout<AnimeSearchResult>(`/api/search?${queryString}`),
+    queryFn: () => {
+      const params = new URLSearchParams(queryString);
+      params.set('slot', cdnCacheSlot());
+      return fetchSearchRefreshingCachedEmpty<AnimeSearchResult>(`/api/search?${params}`, {
+        timeoutMs: CLIENT_FETCH_TIMEOUT_MS,
+      });
+    },
     enabled: true,
     staleTime: CACHE_DURATIONS.ANIME_LIST * 1000,
     placeholderData: (previous) => previous,

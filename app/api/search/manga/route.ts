@@ -4,7 +4,7 @@
  */
 
 import { NextRequest } from 'next/server';
-import { cachedJson } from '@/lib/http-cache';
+import { cachedJson, uncachedJson } from '@/lib/http-cache';
 import { searchManga } from '@/lib/api/anilist-manga';
 
 export const maxDuration = 12;
@@ -18,10 +18,11 @@ export async function GET(request: NextRequest) {
   try {
     const result = await searchManga(search, page, perPage);
     const mediaCount = result?.data?.Page?.media?.length ?? 0;
-    return cachedJson(result, search.trim() ? (mediaCount ? 120 : 10) : 60);
+    if (search.trim() && !mediaCount) return uncachedJson(result, 200);
+    return cachedJson(result, search.trim() ? 120 : 60);
   } catch (error) {
     console.error('[API Error] /api/search/manga:', error);
-    return cachedJson(
+    return uncachedJson(
       {
         data: {
           Page: {
@@ -30,7 +31,7 @@ export async function GET(request: NextRequest) {
           },
         },
       },
-      15
+      200
     );
   }
 }

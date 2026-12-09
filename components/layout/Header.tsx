@@ -20,6 +20,7 @@ import { AuthModal } from '@/components/auth/AuthModal';
 import { UserAvatar } from '@/components/ui/UserAvatar';
 import { useDebounce } from '@/hooks/useDebounce';
 import { getPreferredTitle } from '@/lib/utils';
+import { cdnCacheSlot, fetchSearchRefreshingCachedEmpty } from '@/lib/cdn-slot';
 import { compactSearchText } from '@/lib/search-query';
 import { cn } from '@/lib/utils';
 import type { Anime, Manga } from '@/types';
@@ -173,14 +174,16 @@ export function Header() {
     const query = debouncedQuery.toLowerCase();
     const endpoint =
       activeTab === 'manga'
-        ? `/api/search/manga?search=${encodeURIComponent(query)}&page=1&perPage=15`
-        : `/api/search?search=${encodeURIComponent(query)}&page=1&perPage=15&rev=2`;
+        ? `/api/search/manga?search=${encodeURIComponent(query)}&page=1&perPage=15&slot=${cdnCacheSlot()}`
+        : `/api/search?search=${encodeURIComponent(query)}&page=1&perPage=15&rev=2&slot=${cdnCacheSlot()}`;
 
     (async () => {
       try {
-        const res = await fetch(endpoint, { signal: controller.signal });
+        const data = await fetchSearchRefreshingCachedEmpty<unknown>(endpoint, {
+          signal: controller.signal,
+          timeoutMs: 7000,
+        });
         if (cancelled) return;
-        const data = res.ok ? await res.json() : null;
         const media = mediaFromPayload(data);
         if (media.length > 0) {
           const ranked = [...media].sort(

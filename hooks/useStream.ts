@@ -4,6 +4,7 @@
  */
 
 import { useQuery } from '@tanstack/react-query';
+import { cdnCacheSlot } from '@/lib/cdn-slot';
 import type { StreamSourcesResponse } from '@/types';
 
 type StreamCategory = 'sub' | 'dub' | 'raw';
@@ -39,7 +40,13 @@ export function buildStreamApiUrl(
     server,
   });
   if (ep) params.set('ep', ep);
-  if (refresh) params.set('refresh', 'true');
+  if (refresh) {
+    params.set('refresh', 'true');
+    // Unique each retry. A shared refresh=true URL would stay cached for hours.
+    params.set('slot', String(Date.now()));
+  } else {
+    params.set('slot', cdnCacheSlot());
+  }
 
   return `/api/stream/${encodeURIComponent(slug)}?${params.toString()}`;
 }
@@ -49,7 +56,7 @@ async function fetchStreamSources(
   options: StreamFetchOptions
 ): Promise<StreamSourcesResponse> {
   const url = buildStreamApiUrl(episodeId, options);
-  const response = await fetch(url);
+  const response = await fetch(url, { cache: 'no-store' });
   if (!response.ok) {
     const body = await response.json().catch(() => ({}));
     throw new Error(
@@ -69,8 +76,10 @@ export function useStreamingSources(episodeId: string | null, provider: string =
     queryKey: ['stream', episodeId, provider],
     queryFn: async () => {
       if (!episodeId) throw new Error('Episode ID is required');
-      const separator = episodeId.includes('?') ? '&' : '?';
-      const response = await fetch(`/api/stream/${episodeId}${separator}provider=${provider}`);
+      const response = await fetch(
+        buildStreamApiUrl(episodeId, { server: provider === 'gogoanime' ? 'hd-1' : provider }),
+        { cache: 'no-store' }
+      );
       if (!response.ok) throw new Error('Failed to fetch streaming sources');
       return response.json();
     },
