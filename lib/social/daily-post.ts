@@ -154,7 +154,7 @@ function captionLines(lines: Array<string | null>): string {
 }
 
 function buildSingleCaption(
-  kind: SocialPostKind,
+  kind: Exclude<SocialPostKind, 'top-three'>,
   anime: Anime,
   pageUrl: string,
   date: Date,
