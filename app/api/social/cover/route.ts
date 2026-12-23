@@ -4,7 +4,6 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server';
-import sharp from 'sharp';
 import { isAllowedSocialCoverUrl } from '@/lib/social/cover-url';
 
 export const runtime = 'nodejs';
@@ -16,6 +15,7 @@ export async function GET(request: NextRequest) {
   }
 
   try {
+    const { default: sharp } = await import('sharp');
     const upstream = await fetch(src, {
       headers: { Accept: 'image/*' },
       cache: 'force-cache',

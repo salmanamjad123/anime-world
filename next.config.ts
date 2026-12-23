@@ -10,6 +10,13 @@ const imagesUnoptimized =
   process.env.NEXT_PUBLIC_IMAGES_UNOPTIMIZED !== "false";
 
 const nextConfig: NextConfig = {
+  // sharp 0.35 loads libvips via dlopen; Next 16.1 NFT misses the .so on pnpm/Vercel.
+  outputFileTracingIncludes: {
+    '/api/social/cover': [
+      './node_modules/.pnpm/@img+sharp-libvips-linux-x64@*/node_modules/@img/sharp-libvips-linux-x64/lib/**/*',
+      './node_modules/.pnpm/@img+sharp-libvips-linux-arm64@*/node_modules/@img/sharp-libvips-linux-arm64/lib/**/*',
+    ],
+  },
   async redirects() {
     return [
       {
