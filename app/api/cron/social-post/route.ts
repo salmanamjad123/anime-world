@@ -1,5 +1,5 @@
 /**
- * Cron: Daily Instagram / TikTok draft → Discord webhook
+ * Cron: Daily varied social post → Instagram, then Discord log
  * Schedule: once per day (see vercel.json)
  *
  * Auth: Authorization: Bearer $CRON_SECRET
@@ -8,6 +8,12 @@
 import { NextResponse } from 'next/server';
 import { createDailySocialPost } from '@/lib/social/daily-post';
 import { sendDailySocialPostToDiscord } from '@/lib/social/discord';
+import {
+  isInstagramConfigured,
+  publishDailySocialPostToInstagram,
+} from '@/lib/social/instagram';
+
+export const maxDuration = 60;
 
 function isAuthorized(request: Request): boolean {
   const secret = process.env.CRON_SECRET;
@@ -29,13 +35,44 @@ export async function GET(request: Request) {
 
   try {
     const post = await createDailySocialPost();
-    await sendDailySocialPostToDiscord(post);
+    let instagram = null;
+    let instagramError: string | null = null;
+
+    if (isInstagramConfigured()) {
+      try {
+        instagram = await publishDailySocialPostToInstagram(post);
+      } catch (error) {
+        instagramError = error instanceof Error ? error.message : String(error);
+        console.error('[Cron] Instagram publish failed:', error);
+      }
+    }
+
+    await sendDailySocialPostToDiscord(post, instagram);
+
+    if (instagramError) {
+      return NextResponse.json(
+        {
+          ok: false,
+          animeId: post.animeId,
+          title: post.title,
+          kind: post.kind,
+          pageUrl: post.pageUrl,
+          instagramError,
+        },
+        { status: 500 }
+      );
+    }
 
     return NextResponse.json({
       ok: true,
       animeId: post.animeId,
       title: post.title,
+      kind: post.kind,
+      format: post.format,
       pageUrl: post.pageUrl,
+      instagram: instagram
+        ? { mediaId: instagram.mediaId, permalink: instagram.permalink }
+        : null,
     });
   } catch (error) {
     console.error('[Cron] social-post failed:', error);
