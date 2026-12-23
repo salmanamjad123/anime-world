@@ -144,6 +144,7 @@ export const BRAND_KEYWORDS = [
   'anime village',
   'animevillage',
   'animevillage.org',
+  'www.animevillage.org',
   'anime village streaming',
   'anime village watch',
   'anime village watch anime',
@@ -196,10 +197,10 @@ export const GENRE_KEYWORDS = [
   'supernatural anime',
 ] as const;
 
-/** Combined for meta keywords (max ~20-30 for best practice, but we use more for long-tail) */
+/** Short homepage keyword list. Google ignores meta keywords; keep this unstuffed. */
 export const ALL_SEO_KEYWORDS = [
   ...BRAND_KEYWORDS,
-  ...CORE_KEYWORDS,
-  ...COMPETITOR_KEYWORDS.slice(0, 6),
-  ...POPULAR_ANIME_KEYWORDS.slice(0, 40),
+  'watch anime online free',
+  'anime online free',
+  'anime sub and dub',
 ] as const;

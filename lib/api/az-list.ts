@@ -135,9 +135,19 @@ async function anilistByLetter(letter: string, page: number): Promise<HiAnimeAZL
   };
 }
 
+function filterAzItemsByLetter(
+  items: HiAnimeAZItem[],
+  letter: string
+): HiAnimeAZItem[] {
+  if (letter === 'all' || letter === 'other') return items;
+  return items.filter((item) => matchesLetter(item.name || '', letter));
+}
+
 async function popularAsAz(letter: string, page: number): Promise<HiAnimeAZListResponse> {
-  const popular = await getPopularAnime(page, 30);
-  const media = popular.data?.Page?.media ?? [];
+  const popular = await getPopularAnime(page, 50);
+  const media = (popular.data?.Page?.media ?? []).filter((anime) =>
+    letter === 'all' || letter === 'other' ? true : matchesLetterAnime(anime, letter)
+  );
   return {
     sortOption: letter,
     animes: media.map(toAzItem),
@@ -164,7 +174,11 @@ export async function getAzListForLetter(
   if (useJikanLetter) {
     try {
       const fromJikan = await getJikanAZList(key, page);
-      if (fromJikan.animes.length > 0) return remapJikanAzToAnilist(fromJikan);
+      const jikanMatched = {
+        ...fromJikan,
+        animes: filterAzItemsByLetter(fromJikan.animes, key),
+      };
+      if (jikanMatched.animes.length > 0) return remapJikanAzToAnilist(jikanMatched);
     } catch (err) {
       console.warn('[AZ] Jikan letter browse failed:', (err as Error).message);
     }

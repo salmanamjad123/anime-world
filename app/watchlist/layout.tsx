@@ -9,6 +9,7 @@ export const metadata: Metadata = {
   title: 'My Watchlist',
   description: `Manage your anime watchlist on ${SITE_NAME}. Save anime to watch later.`,
   robots: { index: false, follow: true },
+  alternates: { canonical: '/watchlist' },
 };
 
 export default function WatchlistLayout({

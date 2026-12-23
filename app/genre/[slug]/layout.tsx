@@ -28,16 +28,7 @@ export async function generateMetadata({
   return {
     title: pageTitle,
     description,
-    keywords: [
-      `${genre} anime`,
-      `watch ${genre} anime`,
-      `watch ${genre} anime online free`,
-      `${genre.toLowerCase()} anime online`,
-      `${genre} anime list`,
-      `best ${genre} anime`,
-      `${genre} anime sub`,
-      `${genre} anime dub`,
-    ],
+    keywords: [`${genre} anime`, `watch ${genre} anime online free`],
     openGraph: {
       title: `${pageTitle} | ${SITE_NAME}`,
       description,

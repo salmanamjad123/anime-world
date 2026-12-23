@@ -10,6 +10,22 @@ const imagesUnoptimized =
   process.env.NEXT_PUBLIC_IMAGES_UNOPTIMIZED !== "false";
 
 const nextConfig: NextConfig = {
+  async redirects() {
+    return [
+      {
+        source: '/:path*',
+        has: [{ type: 'host', value: 'animevillage.org' }],
+        destination: 'https://www.animevillage.org/:path*',
+        permanent: true,
+      },
+      {
+        source: '/:path*',
+        has: [{ type: 'host', value: 'animevillage.my' }],
+        destination: 'https://www.animevillage.my/:path*',
+        permanent: true,
+      },
+    ];
+  },
   async headers() {
     const catalog = "public, s-maxage=120, stale-while-revalidate=600";
     const catalogHeaders = [

@@ -1,6 +1,6 @@
 /**
  * Anime Detail Layout - Dynamic SEO metadata per anime.
- * Metadata and JSON-LD must not block the page on HiAnime lookups.
+ * Resolve the real title for crawlers; do not invent titles from stripped slugs.
  */
 
 import { Suspense } from 'react';
@@ -17,56 +17,47 @@ import {
   resolveAnimeSlug,
   resolveAnilistIdFromSegment,
   resolveAnimeRouteTarget,
-  slugToSearchQuery,
+  titleFromAnimeSegment,
 } from '@/lib/seo/anime-slug';
 import type { Anime } from '@/types';
 
-/** Cache / numeric AniList only — no HiAnime search. */
-const getAnimeForMetadataFast = cache(async (id: string): Promise<Anime | null> => {
+const getAnimeForMetadata = cache(async (id: string): Promise<Anime | null> => {
   try {
     const anilistId = isAniListNumericId(id)
       ? id
-      : await resolveAnilistIdFromSegment(id, { allowLookup: false });
-    if (!anilistId) return null;
-    const result = await getAnimeById(anilistId);
-    return result?.data?.Media ?? null;
-  } catch {
-    return null;
-  }
-});
-
-/** Full resolve for JSON-LD (streamed, does not block children). */
-const getAnimeForJsonLd = cache(async (id: string): Promise<Anime | null> => {
-  try {
-    const target = await resolveAnimeRouteTarget(id);
-
-    if (target.type === 'anilist') {
-      const result = await getAnimeById(target.anilistId);
-      return result?.data?.Media ?? null;
+      : await resolveAnilistIdFromSegment(id, { allowLookup: true });
+    if (anilistId) {
+      const result = await getAnimeById(anilistId);
+      if (result?.data?.Media) return result.data.Media;
     }
 
-    const info = await getHiAnimeInfo(target.slug);
-    if (!info) return null;
-    const poster = resolveAnimeImageUrl(info.poster);
-    return {
-      id: info.id,
-      title: { romaji: info.name, english: info.name, native: info.name ?? '' },
-      description: info.description ?? undefined,
-      coverImage: {
-        large: poster,
-        medium: poster,
-        extraLarge: poster,
-      },
-      bannerImage: poster,
-      genres: Array.isArray(info.genres) ? info.genres : [],
-      averageScore: undefined,
-      status: undefined,
-      seasonYear: undefined,
-      episodes: undefined,
-      duration: undefined,
-      format: undefined,
-      studios: undefined,
-    };
+    const target = await resolveAnimeRouteTarget(id);
+    if (target.type === 'hianime') {
+      const info = await getHiAnimeInfo(target.slug);
+      if (!info) return null;
+      const poster = resolveAnimeImageUrl(info.poster);
+      return {
+        id: info.id,
+        title: { romaji: info.name, english: info.name, native: info.name ?? '' },
+        description: info.description ?? undefined,
+        coverImage: {
+          large: poster,
+          medium: poster,
+          extraLarge: poster,
+        },
+        bannerImage: poster,
+        genres: Array.isArray(info.genres) ? info.genres : [],
+        averageScore: undefined,
+        status: undefined,
+        seasonYear: undefined,
+        episodes: undefined,
+        duration: undefined,
+        format: undefined,
+        studios: undefined,
+      };
+    }
+
+    return null;
   } catch {
     return null;
   }
@@ -74,31 +65,24 @@ const getAnimeForJsonLd = cache(async (id: string): Promise<Anime | null> => {
 
 const resolveSlugForPage = cache(
   async (id: string, anime: Anime | null): Promise<string | null> => {
-    if (!anime) return null;
+    if (!anime) return id;
 
     const anilistId = isAniListNumericId(id)
       ? id
-      : (await resolveAnilistIdFromSegment(id, { allowLookup: false })) ??
+      : (await resolveAnilistIdFromSegment(id, { allowLookup: true })) ??
         (isAniListNumericId(String(anime.id)) ? String(anime.id) : null);
 
     if (!anilistId) {
       return anime.slug ?? id;
     }
 
-    return resolveAnimeSlug(anilistId, getPreferredTitle(anime.title), anime.episodes, {
-      allowLookup: false,
-    });
+    return (
+      (await resolveAnimeSlug(anilistId, getPreferredTitle(anime.title), anime.episodes, {
+        allowLookup: true,
+      })) ?? id
+    );
   }
 );
-
-function titleFromSegment(id: string): string {
-  const words = slugToSearchQuery(id)
-    .replace(/\b[a-z0-9]{4,6}\b/gi, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
-  if (!words) return 'Anime';
-  return words.replace(/\b\w/g, (c) => c.toUpperCase());
-}
 
 export async function generateMetadata({
   params,
@@ -106,10 +90,8 @@ export async function generateMetadata({
   params: Promise<{ id: string }>;
 }): Promise<Metadata> {
   const { id } = await params;
-  const anime = await getAnimeForMetadataFast(id);
+  const anime = await getAnimeForMetadata(id);
 
-  // Avoid soft-404 indexing when AniList has no media for a numeric id.
-  // Slug-only segments may still resolve client-side — keep them indexable with fallback meta.
   if (!anime && isAniListNumericId(id)) {
     return {
       title: 'Anime Not Found',
@@ -118,22 +100,24 @@ export async function generateMetadata({
     };
   }
 
-  const title = anime ? getPreferredTitle(anime.title) : titleFromSegment(id);
+  const title = anime ? getPreferredTitle(anime.title) : titleFromAnimeSegment(id);
   const synopsis = anime?.description
     ? stripHtml(anime.description).replace(/\s+/g, ' ').trim()
     : '';
   const year = anime?.seasonYear ? ` (${anime.seasonYear})` : '';
-  const format = anime?.format ? ` ${String(anime.format).replace(/_/g, ' ')}` : '';
   const seoTail = `Watch ${title} online free with English sub and dub on ${SITE_NAME}.`;
   const description = synopsis
-    ? `${synopsis.slice(0, 100).trim()}${synopsis.length > 100 ? '…' : ''} ${seoTail}`.slice(
+    ? `${synopsis.slice(0, 110).trim()}${synopsis.length > 110 ? '…' : ''} ${seoTail}`.slice(
         0,
         160
       )
     : `${seoTail}${year ? ` Released${year}.` : ''}`.slice(0, 160);
   const pageTitle = `Watch ${title}${year} Online Free (Sub & Dub)`;
   const slug = anime ? await resolveSlugForPage(id, anime) : id;
-  const canonicalUrl = buildAnimeDetailUrl(id, slug);
+  const canonicalUrl = buildAnimeDetailUrl(
+    anime && isAniListNumericId(String(anime.id)) ? String(anime.id) : id,
+    slug
+  );
   const image =
     anime?.bannerImage ||
     anime?.coverImage?.extraLarge ||
@@ -146,29 +130,10 @@ export async function generateMetadata({
       )
     : [title];
 
-  const tagKeywords = (anime?.tags || [])
-    .sort((a, b) => (b.rank ?? 0) - (a.rank ?? 0))
-    .slice(0, 10)
-    .map((t) => t.name);
-
   return {
     title: pageTitle,
     description,
-    keywords: [
-      title,
-      ...titleVariants.filter((t) => t !== title),
-      `watch ${title}`,
-      `watch ${title} online free`,
-      `${title} online`,
-      `${title} episodes`,
-      `${title} english sub`,
-      `${title} english dub`,
-      `${title} sub`,
-      `${title} dub`,
-      ...(anime?.genres || []),
-      ...tagKeywords,
-      ...(format ? [format.trim()] : []),
-    ],
+    keywords: [title, ...titleVariants.filter((t) => t !== title), `watch ${title} online free`],
     openGraph: {
       title: `${pageTitle} | ${SITE_NAME}`,
       description,
@@ -180,7 +145,7 @@ export async function generateMetadata({
           url: image,
           width: 1200,
           height: 630,
-          alt: `${title} anime poster — watch online free on ${SITE_NAME}`,
+          alt: `${title} poster on ${SITE_NAME}`,
         },
       ],
     },
@@ -193,7 +158,7 @@ export async function generateMetadata({
       canonical: canonicalUrl,
     },
     robots: {
-      index: true,
+      index: Boolean(anime) || !isAniListNumericId(id),
       follow: true,
     },
   };
@@ -202,21 +167,12 @@ export async function generateMetadata({
 function buildAnimeJsonLd(anime: Anime, canonicalUrl: string) {
   const title = getPreferredTitle(anime.title);
   const description = anime.description
-    ? stripHtml(anime.description).slice(0, 200)
+    ? stripHtml(anime.description).slice(0, 300)
     : `Watch ${title} online free with English sub and dub on ${SITE_NAME}.`;
   const image =
     anime.bannerImage ||
     anime.coverImage?.extraLarge ||
     anime.coverImage?.large;
-  const url = canonicalUrl;
-
-  const keywords = [
-    ...(anime.genres || []),
-    ...(anime.tags?.slice(0, 8).map((t) => t.name) || []),
-    'watch anime online free',
-    'anime sub',
-    'anime dub',
-  ].filter(Boolean);
 
   const tvSeries = {
     '@context': 'https://schema.org',
@@ -227,17 +183,18 @@ function buildAnimeJsonLd(anime: Anime, canonicalUrl: string) {
     ),
     description,
     image: image ? [image] : undefined,
-    url,
+    url: canonicalUrl,
     genre: anime.genres || [],
-    ...(keywords.length > 0 && { keywords: keywords.join(', ') }),
-    aggregateRating: anime.averageScore
+    ...(anime.averageScore && anime.popularity
       ? {
-          '@type': 'AggregateRating',
-          ratingValue: (anime.averageScore / 10).toFixed(1),
-          bestRating: '10',
-          ratingCount: 1,
+          aggregateRating: {
+            '@type': 'AggregateRating',
+            ratingValue: (anime.averageScore / 10).toFixed(1),
+            bestRating: '10',
+            ratingCount: anime.popularity,
+          },
         }
-      : undefined,
+      : {}),
     numberOfEpisodes: anime.episodes,
   };
 
@@ -247,7 +204,7 @@ function buildAnimeJsonLd(anime: Anime, canonicalUrl: string) {
     itemListElement: [
       { '@type': 'ListItem', position: 1, name: 'Home', item: SITE_URL },
       { '@type': 'ListItem', position: 2, name: 'Anime', item: `${SITE_URL}/search` },
-      { '@type': 'ListItem', position: 3, name: title, item: url },
+      { '@type': 'ListItem', position: 3, name: title, item: canonicalUrl },
     ],
   };
 
@@ -255,10 +212,13 @@ function buildAnimeJsonLd(anime: Anime, canonicalUrl: string) {
 }
 
 async function AnimeJsonLd({ id }: { id: string }) {
-  const anime = await getAnimeForJsonLd(id);
+  const anime = await getAnimeForMetadata(id);
   if (!anime) return null;
   const slug = await resolveSlugForPage(id, anime);
-  const canonicalUrl = buildAnimeDetailUrl(id, slug);
+  const canonicalUrl = buildAnimeDetailUrl(
+    isAniListNumericId(String(anime.id)) ? String(anime.id) : id,
+    slug
+  );
 
   return (
     <>
@@ -270,6 +230,36 @@ async function AnimeJsonLd({ id }: { id: string }) {
         />
       ))}
     </>
+  );
+}
+
+async function AnimeCrawlSummary({ id }: { id: string }) {
+  const anime = await getAnimeForMetadata(id);
+  if (!anime) return null;
+
+  const title = getPreferredTitle(anime.title);
+  const synopsis = anime.description
+    ? stripHtml(anime.description).replace(/\s+/g, ' ').trim()
+    : '';
+  const genres = (anime.genres || []).slice(0, 6).join(', ');
+  const episodeText = anime.episodes ? `${anime.episodes} episodes` : 'episodes';
+
+  return (
+    <section className="border-t border-gray-800 bg-gray-950/40">
+      <div className="container mx-auto max-w-6xl px-4 py-8">
+        <h2 className="text-lg font-semibold text-white">
+          Watch {title} online free
+        </h2>
+        <p className="mt-2 text-sm leading-relaxed text-gray-400">
+          Stream {title} with English sub and dub on {SITE_NAME}. {episodeText}
+          {anime.seasonYear ? ` · ${anime.seasonYear}` : ''}
+          {genres ? ` · ${genres}` : ''}.
+        </p>
+        {synopsis ? (
+          <p className="mt-3 text-sm leading-relaxed text-gray-500">{synopsis}</p>
+        ) : null}
+      </div>
+    </section>
   );
 }
 
@@ -288,6 +278,9 @@ export default async function AnimeDetailLayout({
         <AnimeJsonLd id={id} />
       </Suspense>
       {children}
+      <Suspense fallback={null}>
+        <AnimeCrawlSummary id={id} />
+      </Suspense>
     </>
   );
 }

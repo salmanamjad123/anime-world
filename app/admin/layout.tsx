@@ -4,6 +4,7 @@ import { AdminShell } from '@/components/admin/AdminShell';
 export const metadata: Metadata = {
   title: 'Admin',
   robots: { index: false, follow: false },
+  alternates: { canonical: '/admin' },
 };
 
 export default function AdminLayout({

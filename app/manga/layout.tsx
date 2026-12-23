@@ -4,11 +4,15 @@
  */
 
 import type { Metadata } from 'next';
-import { SITE_NAME } from '@/constants/site';
+import { SITE_NAME, SITE_URL } from '@/constants/site';
 
 export const metadata: Metadata = {
-  title: `Manga | ${SITE_NAME}`,
-  description: `Read manga online free. Discover trending and popular manga. Fast loading chapters.`,
+  title: {
+    default: 'Read Manga Online Free',
+    template: `%s | ${SITE_NAME}`,
+  },
+  description: `Read manga online free on ${SITE_NAME}. Discover trending and popular manga with fast-loading chapters.`,
+  alternates: { canonical: `${SITE_URL}/manga` },
 };
 
 export default function MangaLayout({

@@ -33,7 +33,7 @@ const WEB_SITE_JSON_LD = {
   "@context": "https://schema.org",
   "@type": "WebSite",
   name: SITE_NAME,
-  alternateName: ["Anime Village", "animevillage", "animevillage.org"],
+  alternateName: ["Anime Village", "animevillage", "animevillage.org", "www.animevillage.org"],
   url: SITE_URL,
   description: SITE_DESCRIPTION,
   potentialAction: {
@@ -47,49 +47,10 @@ const ORGANIZATION_JSON_LD = {
   "@context": "https://schema.org",
   "@type": "Organization",
   name: SITE_NAME,
-  alternateName: ["Anime Village", "animevillage", "animevillage.org"],
+  alternateName: ["Anime Village", "animevillage", "animevillage.org", "www.animevillage.org"],
   url: SITE_URL,
   description: SITE_DESCRIPTION,
   sameAs: [...SOCIAL_LINKS],
-};
-
-const FAQ_JSON_LD = {
-  "@context": "https://schema.org",
-  "@type": "FAQPage",
-  mainEntity: [
-    {
-      "@type": "Question",
-      name: "How can I watch anime online for free?",
-      acceptedAnswer: {
-        "@type": "Answer",
-        text: "Anime Village lets you stream thousands of anime series for free with both sub (subtitles) and dub (English dubbed) options. Just search for your favorite anime and start watching.",
-      },
-    },
-    {
-      "@type": "Question",
-      name: "What is Anime Village?",
-      acceptedAnswer: {
-        "@type": "Answer",
-        text: "Anime Village is a free anime streaming site. Stream One Piece, Naruto, Jujutsu Kaisen, Demon Slayer and 10,000+ anime with sub and dub.",
-      },
-    },
-    {
-      "@type": "Question",
-      name: "Does Anime Village have English sub and dub?",
-      acceptedAnswer: {
-        "@type": "Answer",
-        text: "Yes. Most anime on Anime Village are available with English subtitles (sub) and English dubbed (dub) versions. Toggle between them on each anime page.",
-      },
-    },
-    {
-      "@type": "Question",
-      name: "Can I watch anime online free on Anime Village?",
-      acceptedAnswer: {
-        "@type": "Answer",
-        text: "Yes. Anime Village is a free anime streaming site. Search for a series, pick an episode, and watch online with sub or dub.",
-      },
-    },
-  ],
 };
 
 export const metadata: Metadata = {
@@ -108,7 +69,6 @@ export const metadata: Metadata = {
   openGraph: {
     type: "website",
     locale: "en_US",
-    url: SITE_URL,
     siteName: SITE_NAME,
     title: SITE_TITLE_DEFAULT,
     description: SITE_DESCRIPTION,
@@ -133,9 +93,6 @@ export const metadata: Metadata = {
       index: true,
       follow: true,
     },
-  },
-  alternates: {
-    canonical: SITE_URL,
   },
   category: "entertainment",
   verification: {
@@ -168,12 +125,6 @@ export default function RootLayout({
           type="application/ld+json"
           dangerouslySetInnerHTML={{
             __html: JSON.stringify(ORGANIZATION_JSON_LD),
-          }}
-        />
-        <script
-          type="application/ld+json"
-          dangerouslySetInnerHTML={{
-            __html: JSON.stringify(FAQ_JSON_LD),
           }}
         />
         <QueryProvider>

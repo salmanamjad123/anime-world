@@ -22,7 +22,12 @@ import {
 } from '@/lib/seo/anime-path';
 import type { Anime } from '@/types';
 
-export { getPublicAnimeSegment, isAniListNumericId, looksLikeHiAnimeSlug } from '@/lib/seo/anime-path';
+export {
+  getPublicAnimeSegment,
+  isAniListNumericId,
+  looksLikeHiAnimeSlug,
+  titleFromAnimeSegment,
+} from '@/lib/seo/anime-path';
 export { getAnimeDetailPath } from '@/lib/seo/anime-path';
 
 const SLUG_CACHE_PREFIX = 'anilist:slugfor:';

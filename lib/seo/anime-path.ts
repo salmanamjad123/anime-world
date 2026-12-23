@@ -20,6 +20,22 @@ export function looksLikeHiAnimeSlug(segment: string): boolean {
   return /^\d+$/.test(last) && /^[a-z0-9]{4,6}$/i.test(hash) && /\d/.test(hash);
 }
 
+/**
+ * Readable fallback title from a public /anime/{segment} URL.
+ * Strips HiAnime hash suffixes (`-9f1d3-9048`) and trailing AniList ids.
+ */
+export function titleFromAnimeSegment(segment: string): string {
+  let slug = (segment || '').trim();
+  if (looksLikeHiAnimeSlug(slug)) {
+    slug = slug.replace(/-[a-z0-9]{4,6}-\d+$/i, '');
+  } else {
+    slug = slug.replace(/-\d+$/, '');
+  }
+  const words = slug.replace(/-/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!words) return 'Anime';
+  return words.replace(/\b([a-z])/g, (letter) => letter.toUpperCase());
+}
+
 /** Public path segment for /anime/{segment} */
 export function getPublicAnimeSegment(id: string, slug?: string | null): string {
   if (slug && slug !== id) return slug;

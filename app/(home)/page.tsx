@@ -8,6 +8,7 @@ import { RecommendedAnimeRow } from '@/components/anime/RecommendedAnimeRow';
 import { ScheduleSection } from '@/components/schedule/ScheduleSection';
 import { AdsterraBanner } from '@/components/ads/AdsterraBanner';
 import { AdFreeLoginBanner } from '@/components/ads/AdFreeLoginBanner';
+import { HomeFaq, homeFaqJsonLd } from '@/components/seo/HomeFaq';
 import { useReserveAdSlot } from '@/hooks/useAdsSettings';
 import { useTrendingAnime, usePopularAnime } from '@/hooks/useAnime';
 import { useShowMirrorLink } from '@/hooks/useSiteGeneralSettings';
@@ -20,7 +21,7 @@ function HomeIntro() {
 
   return (
     <>
-      <h1 className="text-base sm:text-lg font-semibold text-gray-300 mb-1">
+      <h1 className="text-xl sm:text-2xl font-bold text-white mb-1">
         Anime Village – Watch Anime Online Free
       </h1>
       {/* .my mirror promo hidden — enable via Admin → Site if needed */}
@@ -182,6 +183,12 @@ export default function Home() {
         />
 
         <ScheduleSection />
+
+        <HomeFaq />
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(homeFaqJsonLd()) }}
+        />
       </main>
     </div>
   );
