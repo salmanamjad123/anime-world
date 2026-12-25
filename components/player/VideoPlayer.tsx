@@ -20,8 +20,60 @@ import { usePlayerStore } from '@/store/usePlayerStore';
 import { useIsMobile } from '@/hooks/useMediaQuery';
 import { cn } from '@/lib/utils';
 import { VideoSource, Subtitle } from '@/types/stream';
+import {
+  pickDefaultSubtitle,
+  withoutForcedSubtitles,
+  type AudioCategory,
+} from '@/lib/subtitles/tracks';
 
 type HlsTransport = 'direct' | 'proxy';
+
+function audioTrackText(track: { name?: string; lang?: string; label?: string; language?: string }): string {
+  return `${track.name || ''} ${track.label || ''} ${track.lang || ''} ${track.language || ''}`.toLowerCase();
+}
+
+function isEnglishAudioTrack(track: { name?: string; lang?: string; label?: string; language?: string }): boolean {
+  const text = audioTrackText(track);
+  return text.includes('english') || track.lang === 'en' || track.language === 'en';
+}
+
+function isJapaneseAudioTrack(track: { name?: string; lang?: string; label?: string; language?: string }): boolean {
+  const text = audioTrackText(track);
+  return text.includes('japanese') || track.lang === 'ja' || track.language === 'ja' || text.includes('jpn');
+}
+
+/** Same HLS file often carries Japanese + English audio. Default is Japanese. */
+function selectHlsAudioTrack(hls: Hls, category: AudioCategory) {
+  const tracks = hls.audioTracks || [];
+  if (tracks.length < 2) return;
+  const index = tracks.findIndex((track) =>
+    category === 'dub' ? isEnglishAudioTrack(track) : isJapaneseAudioTrack(track)
+  );
+  if (index >= 0 && hls.audioTrack !== index) {
+    hls.audioTrack = index;
+  }
+}
+
+function selectNativeAudioTrack(video: HTMLVideoElement, category: AudioCategory) {
+  const tracks = (
+    video as HTMLVideoElement & {
+      audioTracks?: { length: number; [index: number]: { enabled: boolean; label?: string; language?: string } };
+    }
+  ).audioTracks;
+  if (!tracks || tracks.length < 2) return;
+  let matched = false;
+  for (let i = 0; i < tracks.length; i++) {
+    const track = tracks[i];
+    const useTrack =
+      category === 'dub' ? isEnglishAudioTrack(track) : isJapaneseAudioTrack(track);
+    track.enabled = useTrack;
+    if (useTrack) matched = true;
+  }
+  if (!matched) {
+    tracks[0].enabled = true;
+  }
+}
+
 interface VideoPlayerProps {
   src: string;
   sources?: VideoSource[]; // All quality sources
@@ -31,6 +83,8 @@ interface VideoPlayerProps {
   embedUrl?: string;
   /** Referer for subtitle CDN proxy (Megaplay / Anivexa) */
   streamReferer?: string | null;
+  /** Sub vs dub — used to pick English vs English Dubtitle. */
+  audioCategory?: AudioCategory;
   onTimeUpdate?: (currentTime: number, duration: number) => void;
   onEnded?: () => void;
   autoPlay?: boolean;
@@ -53,6 +107,7 @@ export function VideoPlayer({
   poster,
   embedUrl,
   streamReferer,
+  audioCategory = 'sub',
   onTimeUpdate,
   onEnded,
   autoPlay = false,
@@ -62,6 +117,10 @@ export function VideoPlayer({
   initialTime,
   onPlaybackError,
 }: VideoPlayerProps) {
+  const playbackSubtitles = useMemo(
+    () => withoutForcedSubtitles(subtitles),
+    [subtitles]
+  );
   const videoRef = useRef<HTMLVideoElement>(null);
   const hlsRef = useRef<Hls | null>(null);
   const hlsFatalRetriesRef = useRef(0);
@@ -251,6 +310,10 @@ export function VideoPlayer({
           startLevel: autoQuality ? -1 : undefined,
           capLevelToPlayerSize: true,
           maxMaxBufferLength: 30,
+          audioPreference:
+            audioCategory === 'dub'
+              ? { lang: 'en', name: 'English' }
+              : { lang: 'ja', name: 'Japanese' },
         });
 
         hlsRef.current = hls;
@@ -264,10 +327,15 @@ export function VideoPlayer({
         hls.attachMedia(video);
 
         hls.on(Hls.Events.MANIFEST_PARSED, () => {
+          selectHlsAudioTrack(hls, audioCategory);
           if (!(initialTime && initialTime > 0)) {
             setIsLoading(false);
             if (autoPlay) video.play().catch(console.error);
           }
+        });
+
+        hls.on(Hls.Events.AUDIO_TRACKS_UPDATED, () => {
+          selectHlsAudioTrack(hls, audioCategory);
         });
 
         hls.on(Hls.Events.ERROR, (_event, data) => {
@@ -326,10 +394,17 @@ export function VideoPlayer({
           streamReferer || undefined
         );
         video.onerror = () => failOrFallback();
+        const applyNativeAudio = () => selectNativeAudioTrack(video, audioCategory);
+        video.addEventListener('loadedmetadata', applyNativeAudio);
         if (!(initialTime && initialTime > 0)) {
           setIsLoading(false);
           if (autoPlay) video.play().catch(console.error);
         }
+        return () => {
+          video.removeEventListener('loadedmetadata', applyNativeAudio);
+          video.removeAttribute('src');
+          video.load();
+        };
       }
     } else {
       // Direct video file
@@ -349,6 +424,7 @@ export function VideoPlayer({
     embedUrl,
     forceEmbed,
     streamReferer,
+    audioCategory,
   ]);
 
   // Seek to initialTime when video can play (Continue Watching from ?t=)
@@ -401,19 +477,15 @@ export function VideoPlayer({
     const existingTracks = video.querySelectorAll('track');
     existingTracks.forEach(track => track.remove());
 
-    if (subtitles && subtitles.length > 0) {
-      // Prefer English as default
-      const englishIndex = subtitles.findIndex(
-        (s) =>
-          s.lang === 'en' ||
-          s.lang === 'english' ||
-          s.label?.toLowerCase().includes('english')
-      );
-      const defaultIndex = englishIndex >= 0 ? englishIndex : 0;
-      const defaultLang = subtitles[defaultIndex]?.lang;
+    if (playbackSubtitles && playbackSubtitles.length > 0) {
+      const defaultTrack = pickDefaultSubtitle(playbackSubtitles, audioCategory);
+      const defaultIndex = defaultTrack
+        ? playbackSubtitles.findIndex((s) => s.url === defaultTrack.url)
+        : 0;
+      const defaultLang = playbackSubtitles[defaultIndex]?.lang;
 
       // Only set default when subtitles change (e.g. new episode), not when user picks a different lang
-      const subtitlesKey = subtitles.map((s) => s.url).join('|');
+      const subtitlesKey = playbackSubtitles.map((s) => s.url).join('|');
       if (subtitlesKey !== prevSubtitlesKeyRef.current) {
         prevSubtitlesKeyRef.current = subtitlesKey;
         setCurrentSubtitle(defaultLang);
@@ -425,7 +497,7 @@ export function VideoPlayer({
 
       let addedIndex = 0;
       let defaultTrackAddedIndex = -1;
-      subtitles.forEach((subtitle, index) => {
+      playbackSubtitles.forEach((subtitle, index) => {
         if (!subtitle.url) return;
 
         const trackEl = document.createElement('track');
@@ -473,7 +545,7 @@ export function VideoPlayer({
         }
       };
     }
-  }, [subtitles, streamReferer]);
+  }, [playbackSubtitles, streamReferer, audioCategory]);
 
   // Set volume and playback speed
   useEffect(() => {
@@ -714,14 +786,8 @@ export function VideoPlayer({
   // Embed URL with subtitle param (some embeds accept sub=, subtitle=, vtt=)
   // Use same-origin proxy for subtitles (browser blocks cross-origin e.g. Railway)
   const embedWithSubs = useMemo(() => {
-    if (!embedUrl || !subtitles?.length) return embedUrl ?? '';
-    const english = subtitles.find(
-      (s) =>
-        s.lang === 'en' ||
-        s.lang === 'english' ||
-        s.label?.toLowerCase().includes('english')
-    );
-    const sub = english ?? subtitles[0];
+    if (!embedUrl || !playbackSubtitles?.length) return embedUrl ?? '';
+    const sub = pickDefaultSubtitle(playbackSubtitles, audioCategory) ?? playbackSubtitles[0];
     if (!sub?.url) return embedUrl;
     const subReferer =
       (streamReferer && streamReferer.trim()) || 'https://megaplay.buzz/';
@@ -729,7 +795,7 @@ export function VideoPlayer({
     const sep = embedUrl.includes('?') ? '&' : '?';
     // Some embeds use sub=, others subtitle= or vtt= - try sub first (most common)
     return `${embedUrl}${sep}sub=${encodeURIComponent(subUrl)}&subtitle=${encodeURIComponent(subUrl)}`;
-  }, [embedUrl, subtitles, streamReferer]);
+  }, [embedUrl, playbackSubtitles, streamReferer, audioCategory]);
 
   // Prefer native HLS when available (avoids Megaplay iframe ads).
   const hasNativeSource =
@@ -1146,7 +1212,7 @@ export function VideoPlayer({
                       className="bg-gray-800 border-t border-gray-700 overflow-y-auto overscroll-contain"
                       style={{ maxHeight: 'min(40vh, 240px)' }}
                     >
-                      {subtitles.length > 0 ? (
+                      {playbackSubtitles.length > 0 ? (
                         <>
                           <button
                             onClick={() => handleSubtitleChange('off')}
@@ -1155,9 +1221,9 @@ export function VideoPlayer({
                             <span>Off</span>
                             {currentSubtitle === 'off' && <Check className="w-4 h-4" />}
                           </button>
-                          {subtitles.map((subtitle) => (
+                          {playbackSubtitles.map((subtitle) => (
                             <button
-                              key={subtitle.lang}
+                              key={subtitle.url || subtitle.lang}
                               onClick={() => handleSubtitleChange(subtitle.lang)}
                               className="w-full px-6 py-2 text-left text-white hover:bg-gray-700 flex items-center justify-between text-sm"
                             >

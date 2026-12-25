@@ -238,11 +238,14 @@ export default function AnimeDetailPage() {
     }
   };
 
+  const watchHref = (episodeId: string, animeWatchId: string) => {
+    const path = ROUTES.WATCH(animeWatchId, episodeId);
+    return selectedLanguage === 'dub' ? `${path}?audio=dub` : path;
+  };
+
   const handlePlayFirst = () => {
     if (episodes.length > 0 && anime?.id != null) {
-      router.push(
-        ROUTES.WATCH(String(anime.id), episodes[0].id)
-      );
+      router.push(watchHref(episodes[0].id, String(anime.id)));
     }
   };
 
@@ -512,14 +515,14 @@ export default function AnimeDetailPage() {
                         key={episode.id}
                         onClick={() =>
                           router.push(
-                            ROUTES.WATCH(
+                            watchHref(
+                              episode.id,
                               // Always AniList numeric id — never SEO slug from route params
                               String(
                                 isAniListNumericId(String(selectedSeasonId))
                                   ? selectedSeasonId
                                   : anime.id
-                              ),
-                              episode.id
+                              )
                             )
                           )
                         }

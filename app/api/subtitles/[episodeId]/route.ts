@@ -26,6 +26,13 @@ import {
 } from '@/lib/utils/opensubtitles';
 import { Subtitle } from '@/types/stream';
 import { HIANIME_API_URL } from '@/lib/hianime-url';
+import {
+  isEnglishSubtitle,
+  isForcedSubtitle,
+  normalizeSubtitleLang,
+  pickDefaultSubtitle,
+  type AudioCategory,
+} from '@/lib/subtitles/tracks';
 
 interface SubtitleSource {
   lang: string;
@@ -44,10 +51,11 @@ export async function GET(
     const episodeNumber = parseInt(url.searchParams.get('episode') || '1');
     const animeId = url.searchParams.get('animeId') || episodeId.split('?')[0];
     const language = url.searchParams.get('lang') || 'en';
+    const category = (url.searchParams.get('category') === 'dub' ? 'dub' : 'sub') as AudioCategory;
     const direct = url.searchParams.get('direct') === 'true'; // Return VTT content directly
 
     // STEP 1: Check cache first
-    const cacheKey = generateCacheKey(animeId, episodeNumber, language);
+    const cacheKey = generateCacheKey(animeId, episodeNumber, language, category);
     const cachedContent = await getCachedSubtitle(cacheKey);
 
     if (cachedContent) {
@@ -85,7 +93,7 @@ export async function GET(
         try {
           const hiAnimeUrl = `${HIANIME_API_URL}/api/v2/hianime/episode/sources`;
           const response = await fetch(
-            `${hiAnimeUrl}?animeEpisodeId=${episodeId}&server=${server}&category=sub`,
+            `${hiAnimeUrl}?animeEpisodeId=${episodeId}&server=${server}&category=${category}`,
             { 
               signal: AbortSignal.timeout(5000),
             }
@@ -101,17 +109,16 @@ export async function GET(
               const isValidSubtitle = track.kind === 'captions' || track.kind === 'subtitles' || !track.kind;
               
               if (!isThumbnail && isValidSubtitle) {
-                // Check if we already have this language
-                const existingLang = subtitlesFromHiAnime.find(
-                  s => s.lang === track.label?.toLowerCase() || track.lang?.toLowerCase()
-                );
-                
-                if (!existingLang) {
-                  subtitlesFromHiAnime.push({
-                    lang: (track.label || track.lang || 'en').toLowerCase(),
+                const urlForTrack = track.file || track.url;
+                const already = subtitlesFromHiAnime.find((s) => s.url === urlForTrack);
+                if (!already && urlForTrack) {
+                  const mapped = {
+                    lang: normalizeSubtitleLang(track.label, track.lang),
                     label: track.label || track.lang || 'English',
-                    url: track.file || track.url,
-                  });
+                    url: urlForTrack,
+                  };
+                  if (isEnglishSubtitle(mapped) && isForcedSubtitle(mapped)) continue;
+                  subtitlesFromHiAnime.push(mapped);
                 }
               }
             }
@@ -124,7 +131,8 @@ export async function GET(
 
     // If HiAnime found subtitles, download and cache them
     if (subtitlesFromHiAnime.length > 0) {
-      const firstSub = subtitlesFromHiAnime[0];
+      const firstSub =
+        pickDefaultSubtitle(subtitlesFromHiAnime, category) || subtitlesFromHiAnime[0];
       
       try {
         // Download and convert subtitle

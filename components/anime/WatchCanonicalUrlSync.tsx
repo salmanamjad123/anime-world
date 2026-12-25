@@ -29,8 +29,14 @@ export function WatchCanonicalUrlSync({
     if (!numeric) return;
 
     const canonicalPath = ROUTES.WATCH(numeric, episodeId);
-    const t = new URLSearchParams(window.location.search).get('t');
-    const next = t ? `${canonicalPath}?t=${encodeURIComponent(t)}` : canonicalPath;
+    const currentParams = new URLSearchParams(window.location.search);
+    const nextParams = new URLSearchParams();
+    const t = currentParams.get('t');
+    const audio = currentParams.get('audio');
+    if (t) nextParams.set('t', t);
+    if (audio === 'dub') nextParams.set('audio', 'dub');
+    const query = nextParams.toString();
+    const next = query ? `${canonicalPath}?${query}` : canonicalPath;
     const current = `${window.location.pathname}${window.location.search}`;
     if (current === next) return;
 

@@ -27,15 +27,17 @@ async function ensureCacheDir() {
 export function generateCacheKey(
   animeId: string,
   episodeNumber: number,
-  language: string
+  language: string,
+  category: string = 'sub'
 ): string {
   // Sanitize anime ID for filename
   const sanitized = animeId
     .replace(/[^a-z0-9-]/gi, '-')
     .replace(/-+/g, '-')
     .toLowerCase();
+  const audio = category === 'dub' ? 'dub' : 'sub';
   
-  return `${sanitized}-e${episodeNumber}-${language}.vtt`;
+  return `${sanitized}-e${episodeNumber}-${language}-${audio}.vtt`;
 }
 
 /**

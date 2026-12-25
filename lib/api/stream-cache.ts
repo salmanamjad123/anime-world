@@ -28,7 +28,7 @@ function toRedisKey(
   server: string,
   category: string
 ): string {
-  return `stream:v2:${episodeId}:${server}:${category}`;
+  return `stream:v3:${episodeId}:${server}:${category}`;
 }
 
 function isCacheExpired(doc: StreamCacheDocument): boolean {

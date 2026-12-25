@@ -23,6 +23,7 @@ import {
   isAniListNumericId,
   resolveHiAnimeEpisodeId,
 } from '@/lib/seo/anime-path';
+import { hasUsableEnglishSubtitle, withoutForcedSubtitles } from '@/lib/subtitles/tracks';
 import { WatchCanonicalUrlSync } from '@/components/anime/WatchCanonicalUrlSync';
 import { ChevronLeft, ChevronRight, List } from 'lucide-react';
 import { RecommendedAnimeRow } from '@/components/anime/RecommendedAnimeRow';
@@ -41,7 +42,9 @@ export function WatchPage() {
     searchParams.get('ep')
   );
 
-  const [selectedLanguage, setSelectedLanguage] = useState<'sub' | 'dub'>('sub');
+  const [selectedLanguage, setSelectedLanguage] = useState<'sub' | 'dub'>(
+    searchParams.get('audio') === 'dub' ? 'dub' : 'sub'
+  );
   const [showEpisodes, setShowEpisodes] = useState(false);
   const [currentProvider] = useState('hianime');
   const [selectedServer, setSelectedServer] = useState<string>('hd-1');
@@ -165,30 +168,27 @@ export function WatchPage() {
   // Auto-fetch English subtitles from external sources if not available from HiAnime
   useEffect(() => {
     const fetchExternalSubtitles = async () => {
-      if (!streamData?.subtitles) {
+      if (!streamData) {
         setAllSubtitles([]);
         return;
       }
       
-      // Start with HiAnime subtitles
-      let combined = [...streamData.subtitles];
+      // Start with HiAnime subtitles. Dub streams can omit tracks entirely.
+      let combined = withoutForcedSubtitles([...(streamData.subtitles || [])]);
       
-      // Check if English subtitle is available
-      const hasEnglish = combined.some(
-        s => s.lang === 'en' || s.label?.toLowerCase().includes('english')
-      );
+      const hasEnglish = hasUsableEnglishSubtitle(combined);
       
       if (!hasEnglish && anime && currentEpisode && episodeId) {
         try {
           const response = await fetch(
-            `/api/subtitles/${episodeId}?title=${encodeURIComponent(title)}&episode=${currentEpisode.number}&animeId=${animeId}&lang=en`
+            `/api/subtitles/${episodeId}?title=${encodeURIComponent(title)}&episode=${currentEpisode.number}&animeId=${animeId}&lang=en&category=${selectedLanguage}`
           );
           
           if (response.ok) {
             const data = await response.json();
             if (data.subtitles && data.subtitles.length > 0) {
               // Merge with existing subtitles
-              combined = [...combined, ...data.subtitles];
+              combined = withoutForcedSubtitles([...combined, ...data.subtitles]);
             }
           }
         } catch (error) {
@@ -200,7 +200,7 @@ export function WatchPage() {
     };
     
     fetchExternalSubtitles();
-  }, [streamData, anime, currentEpisode, episodeId, title, animeId]);
+  }, [streamData, anime, currentEpisode, episodeId, title, animeId, selectedLanguage]);
 
   // Handle time updates for progress tracking
   const handleTimeUpdate = (currentTime: number, duration: number) => {
@@ -247,11 +247,16 @@ export function WatchPage() {
     };
   }, [user?.uid, animeId]);
 
+  const watchHref = (epId: string) => {
+    const path = ROUTES.WATCH(watchTarget, epId);
+    return selectedLanguage === 'dub' ? `${path}?audio=dub` : path;
+  };
+
   // Handle episode end (auto-next)
   const handleEpisodeEnd = () => {
     if (autoNext && currentEpisodeIndex < episodes.length - 1) {
       const nextEpisode = episodes[currentEpisodeIndex + 1];
-      router.push(ROUTES.WATCH(watchTarget, nextEpisode.id));
+      router.push(watchHref(nextEpisode.id));
     }
   };
 
@@ -259,7 +264,7 @@ export function WatchPage() {
   const handlePrevious = () => {
     if (currentEpisodeIndex > 0) {
       const prevEpisode = episodes[currentEpisodeIndex - 1];
-      router.push(ROUTES.WATCH(watchTarget, prevEpisode.id));
+      router.push(watchHref(prevEpisode.id));
     }
   };
 
@@ -267,13 +272,13 @@ export function WatchPage() {
   const handleNext = () => {
     if (currentEpisodeIndex < episodes.length - 1) {
       const nextEpisode = episodes[currentEpisodeIndex + 1];
-      router.push(ROUTES.WATCH(watchTarget, nextEpisode.id));
+      router.push(watchHref(nextEpisode.id));
     }
   };
 
   // Navigate to specific episode
   const handleEpisodeSelect = (epId: string) => {
-    router.push(ROUTES.WATCH(watchTarget, epId));
+    router.push(watchHref(epId));
     setShowEpisodes(false);
   };
 
@@ -402,6 +407,7 @@ export function WatchPage() {
                   streamReferer={
                     streamData?.headers?.Referer || 'https://megaplay.buzz/'
                   }
+                  audioCategory={selectedLanguage}
                   onTimeUpdate={handleTimeUpdate}
                   onEnded={handleEpisodeEnd}
                   onPlaybackError={handlePlaybackError}

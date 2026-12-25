@@ -11,6 +11,11 @@ import { getCached, CACHE_TTL } from '@/lib/cache';
 import { retry } from '@/lib/utils/retry';
 import { HIANIME_API_URL } from '@/lib/hianime-url';
 import { getAzListForLetter } from './az-list';
+import {
+  dedupeSubtitlesByUrl,
+  normalizeSubtitleLang,
+  withoutForcedSubtitles,
+} from '@/lib/subtitles/tracks';
 
 // Railway cold start + scraping can take 15-25s. Use 28s to stay under proxy timeout.
 const HIANIME_TIMEOUT = 28000;
@@ -290,18 +295,13 @@ export async function getHiAnimeStreamSources(
       })
       .map((track: any) => ({
         url: track.url || track.file, // Some APIs use 'url', others use 'file'
-        lang: track.label?.toLowerCase().includes('english') ? 'en' : 
-              track.label?.toLowerCase().includes('japanese') ? 'ja' :
-              track.label?.toLowerCase().includes('spanish') ? 'es' :
-              track.label?.toLowerCase().includes('french') ? 'fr' :
-              track.label?.toLowerCase() || track.lang?.toLowerCase() || 'en',
+        lang: normalizeSubtitleLang(track.label, track.lang),
         label: track.label || track.lang || 'English',
       }));
 
-    // Remove duplicate subtitles (keep unique by language)
-    const uniqueSubtitles: any[] = Array.from(
-      new Map(subtitles.map((sub: any) => [sub.lang, sub])).values()
-    );
+    // Keep English / Dubtitle as separate tracks. Collapsing by language
+    // previously left only the last English file, often Dubtitle.
+    const uniqueSubtitles = withoutForcedSubtitles(dedupeSubtitlesByUrl(subtitles));
 
     // Only pass intro/outro when API returns real data - filter out default { start: 0, end: 0 }
     // Some hosts return milliseconds (e.g. 90000 for 90s) - convert if value > 7200 (2h threshold)
